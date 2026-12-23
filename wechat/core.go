@@ -53,6 +53,7 @@ type WxapkgItem struct {
 	IsDir           bool
 	LastModifyTime  int64
 	WxapkgFilePaths []string
+	PackageLog      string
 
 	UnpackStatus          StatusType
 	UnpackCurrent         int64
@@ -94,8 +95,9 @@ type WxapkgFileItemStructure struct {
 
 // PathScanResult GetDefaultPaths 的返回类型
 type PathScanResult struct {
-	Paths []string // 检测到的小程序安装目录
-	Logs  string   // 检测过程的日志详情
+	PackageCounts map[string]map[string]int
+	Paths         []string // 检测到的小程序安装目录
+	Logs          string   // 检测过程的日志详情
 }
 
 type platform interface {
@@ -211,6 +213,8 @@ func (u *Unpacker) analyzeAll() error {
 	u.fileNameMap = make(map[string]bool)
 	u.cleanupTempFiles()
 
+	var log strings.Builder
+	defer func() { u.item.PackageLog = log.String() }()
 	for _, wxapkgFile := range u.item.WxapkgFilePaths {
 		if u.isCancelled() {
 			return errUnpackCancelled
@@ -220,6 +224,7 @@ func (u *Unpacker) analyzeAll() error {
 			return err
 		}
 		sourcePath := wxapkgFile
+		fmt.Fprintf(&log, "%s (%d B) ", wxapkgFile, len(fileData))
 
 		if !u.isDecryptedWxapkgFile(fileData) {
 			if !u.options.EnableDecrypt {
@@ -255,6 +260,7 @@ func (u *Unpacker) analyzeAll() error {
 			u.item.AppName = result.name
 			u.item.AppNameSource = result.source
 		}
+		fmt.Fprintf(&log, "解析 %d 项\n", len(files))
 		u.files = append(u.files, files...)
 	}
 
@@ -459,6 +465,8 @@ func (u *Unpacker) UnpackWithStatusCallback(callback func(item *WxapkgItem)) {
 		return
 	}
 	defer u.cleanupTempFiles()
+	u.item.PackageLog = ""
+	u.item.WxapkgFilePaths = nil
 
 	setFailureState := func(err error) {
 		if u.isCancelled() {
@@ -651,6 +659,12 @@ func (u *Unpacker) unpack(thread int, callback func(item *WxapkgItem)) bool {
 		})
 	}
 
+	written := make(map[string]int)
+	summarize := func() {
+		for _, p := range u.item.WxapkgFilePaths {
+			u.item.PackageLog += fmt.Sprintf("%s 写出 %d 项（清理前）\n", p, written[p])
+		}
+	}
 	var hasError bool
 	var callbackLocker sync.Mutex
 	stopAndReport := func(status StatusType, message string) {
@@ -663,6 +677,7 @@ func (u *Unpacker) unpack(thread int, callback func(item *WxapkgItem)) bool {
 			return
 		}
 		hasError = true
+		summarize()
 		if status == StatusTypeCancelled {
 			u.item.SetCancelledState()
 		} else {
@@ -684,7 +699,7 @@ func (u *Unpacker) unpack(thread int, callback func(item *WxapkgItem)) bool {
 		}
 		stopAndReport(StatusTypeError, message)
 	}
-	reportProgress := func(name string) {
+	reportProgress := func(d *WxapkgFileItemStructure) {
 		if u.isCancelled() {
 			stopAndReport(StatusTypeCancelled, errUnpackCancelled.Error())
 			return
@@ -697,7 +712,8 @@ func (u *Unpacker) unpack(thread int, callback func(item *WxapkgItem)) bool {
 			u.locker.Unlock()
 			return
 		}
-		u.item.IncreaseProgress(name)
+		written[d.archivePath]++
+		u.item.IncreaseProgress(d.name)
 		snapshot := *u.item
 		u.locker.Unlock()
 		callback(&snapshot)
@@ -756,7 +772,7 @@ func (u *Unpacker) unpack(thread int, callback func(item *WxapkgItem)) bool {
 						reportError(errUnpackCancelled)
 						return
 					}
-					reportProgress(d.name)
+					reportProgress(d)
 				}
 			}
 		}()
@@ -767,6 +783,9 @@ func (u *Unpacker) unpack(thread int, callback func(item *WxapkgItem)) bool {
 		stopAndReport(StatusTypeCancelled, errUnpackCancelled.Error())
 	}
 	u.locker.Lock()
+	if !hasError {
+		summarize()
+	}
 	result := hasError
 	u.locker.Unlock()
 	return result

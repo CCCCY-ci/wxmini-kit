@@ -106,16 +106,24 @@ func ScanWxapkgItem(path string, scan bool) ([]WxapkgItem, error) {
 			itemWxID = "unknown"
 		}
 		appName := appNameForPathResult(path, wxid)
+		paths := []string{path}
+		if stat.IsDir() {
+			paths, err = ListFilesWithExtension(path, ".wxapkg")
+			if err != nil {
+				return nil, err
+			}
+		}
 		return []WxapkgItem{{
-			UUID:           uuid(),
-			WxId:           itemWxID,
-			Location:       path,
-			AppName:        appName.name,
-			AppNameSource:  appName.source,
-			EncryptKey:     wxid,
-			Size:           getPathSize(path),
-			IsDir:          stat.IsDir(),
-			LastModifyTime: stat.ModTime().Unix(),
+			WxapkgFilePaths: paths,
+			UUID:            uuid(),
+			WxId:            itemWxID,
+			Location:        path,
+			AppName:         appName.name,
+			AppNameSource:   appName.source,
+			EncryptKey:      wxid,
+			Size:            getPathSize(path),
+			IsDir:           stat.IsDir(),
+			LastModifyTime:  stat.ModTime().Unix(),
 		}}, nil
 	}
 
@@ -178,6 +186,11 @@ func ScanWxapkgItem(path string, scan bool) ([]WxapkgItem, error) {
 				}
 				if info, err := os.Stat(candidate.path); err == nil {
 					item.LastModifyTime = info.ModTime().Unix()
+				}
+				paths, scanErr := ListFilesWithExtension(candidate.path, ".wxapkg")
+				item.WxapkgFilePaths = paths
+				if scanErr != nil {
+					item.PackageLog = scanErr.Error()
 				}
 				result[index] = item
 			}

@@ -20,6 +20,7 @@ export namespace main {
 export namespace wechat {
 	
 	export class PathScanResult {
+	    PackageCounts: Record<string, Record<string, number>>;
 	    Paths: string[];
 	    Logs: string;
 	
@@ -29,6 +30,7 @@ export namespace wechat {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.PackageCounts = source["PackageCounts"];
 	        this.Paths = source["Paths"];
 	        this.Logs = source["Logs"];
 	    }
@@ -66,6 +68,7 @@ export namespace wechat {
 	    IsDir: boolean;
 	    LastModifyTime: number;
 	    WxapkgFilePaths: string[];
+	    PackageLog: string;
 	    UnpackStatus: string;
 	    UnpackCurrent: number;
 	    UnpackTotal: number;
@@ -91,6 +94,7 @@ export namespace wechat {
 	        this.Size = source["Size"];
 	        this.IsDir = source["IsDir"];
 	        this.LastModifyTime = source["LastModifyTime"];
+	        this.PackageLog = source["PackageLog"];
 	        this.WxapkgFilePaths = source["WxapkgFilePaths"];
 	        this.UnpackStatus = source["UnpackStatus"];
 	        this.UnpackCurrent = source["UnpackCurrent"];

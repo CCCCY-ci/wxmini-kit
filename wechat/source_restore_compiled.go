@@ -22,14 +22,15 @@ type CompiledSourceRestoreOptions struct {
 }
 
 type CompiledSourceRestoreReport struct {
-	RuntimeFiles int
-	JSONFiles    int
-	WXSSFiles    int
-	WXMLFiles    int
-	WXSFiles     int
-	InlineWXS    int
-	Skipped      int
-	Warnings     []string
+	packagedConfigWritten bool
+	RuntimeFiles          int
+	JSONFiles             int
+	WXSSFiles             int
+	WXMLFiles             int
+	WXSFiles              int
+	InlineWXS             int
+	Skipped               int
+	Warnings              []string
 }
 
 type wxAppCodeAssignment struct {
@@ -198,6 +199,9 @@ func RestoreCompiledSources(inputDir string, options CompiledSourceRestoreOption
 		}
 		if err := os.WriteFile(outputPath, file.Content, 0o600); err != nil {
 			return report, fmt.Errorf("write restored source %s: %w", outputPath, err)
+		}
+		if relativePath == "app.json" && file.SourceFile == "app-config.json" {
+			report.packagedConfigWritten = true
 		}
 		switch strings.ToLower(path.Ext(relativePath)) {
 		case ".json":

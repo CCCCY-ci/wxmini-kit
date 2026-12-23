@@ -28,7 +28,7 @@ func (m *windowsPlatform) GetDefaultPaths() PathScanResult {
 		log(fmt.Sprintf("1. 【成功】检测微信 v4 (4.x 版本) - 成功\n   路径: %s", v4Path))
 		paths = append(paths, v4Path)
 	} else {
-		log(fmt.Sprintf("1. 【失败】检测微信 v4 (4.x 版本) - 目录不存在\n   路径: %s", v4Path))
+		log(fmt.Sprintf("1. 【失败】检测微信 v4 (4.x 版本) - %v\n   路径: %s", directoryError(err), v4Path))
 	}
 
 	// ── Step 2: 微信 v3 注册表 ──
@@ -49,7 +49,7 @@ func (m *windowsPlatform) GetDefaultPaths() PathScanResult {
 				log(fmt.Sprintf("2. 【成功】检测微信 v3 (3.x 版本) - 成功\n   键: HKCU\\Software\\Tencent\\WeChat\\FileSavePath\n   路径: %s", v3Path))
 				paths = append(paths, v3Path)
 			} else {
-				log(fmt.Sprintf("2. 【失败】检测微信 v3 (3.x 版本) - 目录不存在\n   键: HKCU\\Software\\Tencent\\WeChat\\FileSavePath\n   路径: %s", v3Path))
+				log(fmt.Sprintf("2. 【失败】检测微信 v3 (3.x 版本) - %v\n   键: HKCU\\Software\\Tencent\\WeChat\\FileSavePath\n   路径: %s", directoryError(err), v3Path))
 			}
 		}
 	}
@@ -58,7 +58,7 @@ func (m *windowsPlatform) GetDefaultPaths() PathScanResult {
 	usersDir := filepath.Join(appDataDir, "Tencent", "xwechat", "radium", "users")
 	entries, err := os.ReadDir(usersDir)
 	if err != nil || entries == nil {
-		log(fmt.Sprintf("3. 【失败】检测微信 v4 多用户 (4.x 版本) - 目录不存在\n   路径: %s", usersDir))
+		log(fmt.Sprintf("3. 【失败】检测微信 v4 多用户 (4.x 版本) - %v\n   路径: %s", directoryError(err), usersDir))
 	} else {
 		var found []string
 		for _, entry := range entries {
@@ -69,6 +69,8 @@ func (m *windowsPlatform) GetDefaultPaths() PathScanResult {
 			if fileInfo, err := os.Stat(userDir); err == nil && fileInfo.IsDir() {
 				paths = append(paths, userDir)
 				found = append(found, entry.Name())
+			} else {
+				log(fmt.Sprintf("%s: %v", userDir, directoryError(err)))
 			}
 		}
 		if len(found) == 0 {

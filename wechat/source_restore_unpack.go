@@ -55,6 +55,7 @@ func (u *Unpacker) restoreUnpackedSources() unpackSourceRestoreResult {
 		return result
 	}
 	root := u.item.UnpackSavePath
+	configWritten := false
 
 	if !u.isCancelled() {
 		if runtimeFiles, err := findAppServiceRuntimeFiles(root); err != nil {
@@ -82,6 +83,7 @@ func (u *Unpacker) restoreUnpackedSources() unpackSourceRestoreResult {
 				RestoreWXML: true,
 				RestoreWXS:  true,
 			})
+			configWritten = report.packagedConfigWritten && restoreErr == nil
 			result.files += report.JSONFiles + report.WXSSFiles + report.WXMLFiles + report.WXSFiles
 			result.warnings += len(report.Warnings)
 			if restoreErr != nil {
@@ -93,7 +95,7 @@ func (u *Unpacker) restoreUnpackedSources() unpackSourceRestoreResult {
 	if u.isCancelled() {
 		return result
 	}
-	_, runtimeWarnings := removeUnpackedRuntimeFiles(root)
+	_, runtimeWarnings := removeUnpackedRuntimeFiles(root, configWritten)
 	result.warnings += runtimeWarnings
 	_, duplicateWarnings := removeIdenticalDuplicateFiles(root)
 	result.warnings += duplicateWarnings
@@ -111,7 +113,6 @@ func isGeneratedRuntimeFileName(name string) bool {
 	name = stripRuntimeDuplicateSuffix(name)
 	return isAppServiceRuntimeFileName(name) ||
 		name == "app-wxss.js" ||
-		name == "app-config.json" ||
 		name == "common.app.js" ||
 		name == "webview.app.js" ||
 		name == "page-frame.js" ||
@@ -180,12 +181,20 @@ func findRuntimeFilesForRemoval(root string) ([]string, error) {
 	return files, nil
 }
 
-func removeUnpackedRuntimeFiles(root string) (int, int) {
+func removeUnpackedRuntimeFiles(root string, configWritten bool) (int, int) {
 	files, err := findRuntimeFilesForRemoval(root)
 	if err != nil {
 		return 0, 1
 	}
 
+	// Only the root config consumed by this restore can be discarded.
+	if configWritten {
+		_, gameJS := os.Stat(filepath.Join(root, "game.js"))
+		_, gameJSON := os.Stat(filepath.Join(root, "game.json"))
+		if os.IsNotExist(gameJS) && os.IsNotExist(gameJSON) {
+			files = append(files, filepath.Join(root, "app-config.json"))
+		}
+	}
 	removed := 0
 	warnings := 0
 	for _, sourcePath := range files {

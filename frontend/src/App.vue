@@ -175,17 +175,29 @@ function resetPackageList() {
   customOutputDirs.value = {}
 }
 
+const detection = ref<wechat.PathScanResult>()
+function otherPackages(item: WxapkgItem) {
+  if (!selectedPath.value?.scan || !detection.value) return []
+  return detectedPaths.value.flatMap(({ path, label }) => {
+    const count = detection.value?.PackageCounts?.[path]?.[item.WxId]
+    if (path === selectedPath.value?.path || count == null) return []
+    return [label + '（' + count + ' 个包） ' + path]
+  })
+}
+
 async function detectPaths() {
   if (pathLoading.value || batchRunning.value) return
   pathLoading.value = true
   scanError.value = ''
   try {
     const result = await AppService.GetDefaultPaths()
+    detection.value = result
     const paths = [...new Set(pathListFromResult(result))]
     detectedPaths.value = paths.map((path, index) => makePathOption(path, true, index))
     selectedPathIndex.value = 0
     resetPackageList()
   } catch (error) {
+    detection.value = undefined
     detectedPaths.value = []
     selectedPathIndex.value = 0
     scanError.value = `检测微信目录失败：${errorMessage(error)}`
@@ -227,6 +239,7 @@ async function chooseDirectory() {
 
     const baseName = pathBaseName(path).toLowerCase()
     const isSingleMiniProgram = /^wx[0-9a-f]{16}$/.test(baseName)
+    detection.value = undefined
     detectedPaths.value = [makePathOption(path, !isSingleMiniProgram, 0)]
     selectedPathIndex.value = 0
     scanError.value = ''
@@ -245,6 +258,7 @@ async function chooseFile() {
     )
     if (!path) return
 
+    detection.value = undefined
     detectedPaths.value = [makePathOption(path, false, 0)]
     selectedPathIndex.value = 0
     scanError.value = ''
@@ -406,6 +420,7 @@ async function unpack(
   replaceItem({
     ...item,
     UnpackStatus: UnpackStatusType.Running,
+    PackageLog: '',
     UnpackProgress: 0,
     UnpackCurrent: 0,
     UnpackErrorMessage: '',
@@ -732,6 +747,11 @@ onBeforeUnmount(() => {
           </span>
         </div>
 
+        <details v-if="detection?.Logs" class="diagnostics">
+          <summary>路径检测日志 · 按包文件最近修改时间排序</summary>
+          <pre>{{ detection.Logs }}</pre>
+        </details>
+
         <div class="manual-actions">
           <span class="manual-label">未找到或要指定其他路径：</span>
           <button class="btn-text" :disabled="batchRunning" @click="chooseDirectory">
@@ -855,6 +875,17 @@ onBeforeUnmount(() => {
               <i class="pi pi-ban"></i>
               解包已取消，可重新点击解包
             </div>
+
+            <details class="diagnostics">
+              <summary>
+                包清单与解包日志（{{ item.WxapkgFilePaths?.length ?? 0 }} 个包）
+                <span v-if="otherPackages(item).length">其他路径也有此 AppID，展开比较包数</span>
+              </summary>
+              <div v-for="other in otherPackages(item)" :key="other">其他路径 · {{ other }}</div>
+              <pre>{{ item.WxapkgFilePaths?.join('\n') }}</pre>
+              <pre v-if="item.PackageLog">{{ item.PackageLog }}</pre>
+              <pre v-if="item.UnpackErrorMessage">{{ item.UnpackErrorMessage }}</pre>
+            </details>
 
             <div class="package-row-actions">
               <button
@@ -1111,6 +1142,11 @@ onBeforeUnmount(() => {
 .compact-search { width: 210px; flex: none; }
 .compact-search .search-input { height: 32px; }
 
+.diagnostics { font-size: 12px; margin-top: 6px; overflow-wrap: anywhere; user-select: text; }
+.diagnostics summary { cursor: pointer; color: #1963ac; }
+.diagnostics summary span { color: #995008; margin-left: 8px; }
+.diagnostics pre { white-space: pre-wrap; max-height: 160px; overflow: auto; }
+
 .package-list { flex: 1; overflow-y: auto; }
 
 .package-row {
@@ -1248,7 +1284,7 @@ onBeforeUnmount(() => {
 
 .package-row-actions {
   position: absolute;
-  top: 50%;
+  top: 34px;
   right: 18px;
   gap: 8px;
   transform: translateY(-50%);

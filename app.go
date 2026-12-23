@@ -76,7 +76,7 @@ func (a *AppService) OpenFileDialog(title string, root string, filters []FileFil
 }
 
 func (a *AppService) GetDefaultPaths() wechat.PathScanResult {
-	return wechat.Platform.GetDefaultPaths()
+	return wechat.RankPackagePaths(wechat.Platform.GetDefaultPaths())
 }
 
 func (a *AppService) ScanWxapkgItem(path string, scan bool) ([]wechat.WxapkgItem, error) {
